@@ -110,24 +110,31 @@ async function startServer() {
       finite(summary.presentToday) && summary.presentToday >= 0 && summary.presentToday <= summary.totalStudents &&
       finite(summary.absentToday) && summary.absentToday >= 0 && summary.absentToday <= summary.totalStudents &&
       finite(summary.lateArrivals) && summary.lateArrivals >= 0 && summary.lateArrivals <= summary.totalStudents &&
+      summary.presentToday + summary.absentToday + summary.lateArrivals <= summary.totalStudents &&
       finite(summary.attendanceRate) && summary.attendanceRate >= 0 && summary.attendanceRate <= 100 &&
       finite(summary.weeklyTrendDelta) && Math.abs(summary.weeklyTrendDelta) <= 100);
-    if (!valid) { res.status(400).json({error: 'Invalid attendance summary payload.'}); return; }
+    if (!valid) {
+      res.status(400).json({error: 'Invalid attendance summary payload.'});
+      return;
+    }
+
     const clean = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, MAX_TEXT_LENGTH) : '';
     const classes = Array.isArray(body.classes) ? body.classes.slice(0, 12).map((item) => ({
-      className: clean(item?.className), grade: clean(item?.grade), teacher: clean(item?.teacher),
+      className: clean(item?.className),
+      grade: clean(item?.grade),
+      teacher: clean(item?.teacher),
       total: finite(item?.total) ? Math.max(0, Math.min(100_000, item.total)) : 0,
       present: finite(item?.present) ? Math.max(0, Math.min(100_000, item.present)) : 0,
       absent: finite(item?.absent) ? Math.max(0, Math.min(100_000, item.absent)) : 0,
       late: finite(item?.late) ? Math.max(0, Math.min(100_000, item.late)) : 0,
       rate: finite(item?.rate) ? Math.max(0, Math.min(100, item.rate)) : 0,
-    })) : [];
+    })).filter((item) => item.total > 0 &&
+      item.present + item.absent + item.late <= item.total) : [];
     const events = Array.isArray(body.events) ? body.events.slice(0, 6).map((item) => ({
-      title: clean(item?.title), dateLabel: clean(item?.dateLabel), category: clean(item?.category),
-    })) : [];
-      res.status(400).json({error: 'Invalid attendance summary payload.'});
-      return;
-    }
+      title: clean(item?.title),
+      dateLabel: clean(item?.dateLabel),
+      category: clean(item?.category),
+    })).filter((item) => item.title.length > 0) : [];
 
     const prompt = [
       `Analyze today's school attendance dataset for SMARTROLL AI from the perspective of a ${persona}.`,
