@@ -187,15 +187,22 @@ async function startServer() {
         return;
       }
 
+      const validInsights = parsed.filter((item) => item && typeof item === 'object' &&
+        ['id', 'category', 'severity', 'title', 'summary', 'recommendedAction'].every((key) => typeof item[key] === 'string') &&
+        ['positive', 'attention', 'alert'].includes(item.severity) &&
+        item.id.length <= 80 && item.category.length <= 80 &&
+        item.title.length <= 120 && item.summary.length <= 500 &&
+        item.recommendedAction.length <= 300);
+      if (validInsights.length === 0) {
+        res.status(502).json({error: 'Gemini returned no valid insights.'});
+        return;
+      }
+
       res.json({
         generatedAt: new Date().toISOString(),
         model: 'gemini-4-hydrogen',
         persona,
-        insights: parsed.filter((item) => item && typeof item === 'object' &&
-          ['id', 'category', 'severity', 'title', 'summary', 'recommendedAction'].every((key) => typeof item[key] === 'string') &&
-          ['positive', 'attention', 'alert'].includes(item.severity) &&
-          item.title.length <= 120 && item.summary.length <= 500 && item.recommendedAction.length <= 300
-        ).slice(0, 3),
+        insights: validInsights.slice(0, 3),
       });
     } catch (error: unknown) {
       console.error('Gemini insights generation failed:', error);
