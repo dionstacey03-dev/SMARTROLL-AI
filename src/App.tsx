@@ -54,16 +54,20 @@ import {
 import {triggerHaptic} from './utils/haptics';
 import {exportStudentAttendanceCsv} from './utils/csvExport';
 
+const DEMO_DATA_VERSION = 'sri-lanka-2026-12-04-v1';
+
 function usePersistentState<T>(key: string, initialValue: T | (() => T)) {
+  // Versioned namespace intentionally seeds the Sri Lankan demo pack instead of reusing older international demo data.
+  const storageKey = `${DEMO_DATA_VERSION}:${key}`;
   const [value, setValue] = useState<T>(() => {
     const fallback = typeof initialValue === 'function' ? (initialValue as () => T)() : initialValue;
-    try { const stored = window.localStorage.getItem(key); return stored ? (JSON.parse(stored) as T) : fallback; }
+    try { const stored = window.localStorage.getItem(storageKey); return stored ? (JSON.parse(stored) as T) : fallback; }
     catch { return fallback; }
   });
   useEffect(() => {
-    try { window.localStorage.setItem(key, JSON.stringify(value)); }
-    catch (error) { console.warn(`Unable to persist ${key}; changes remain in memory.`, error); }
-  }, [key, value]);
+    try { window.localStorage.setItem(storageKey, JSON.stringify(value)); }
+    catch (error) { console.warn(`Unable to persist ${storageKey}; changes remain in memory.`, error); }
+  }, [storageKey, value]);
   return [value, setValue] as const;
 }
 
