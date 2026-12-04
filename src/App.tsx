@@ -232,7 +232,7 @@ export default function App() {
       if (!targetStudent || targetStudent.status === newStatus) return;
 
       const oldStatus = targetStudent.status;
-      const nowTime = new Date().toLocaleTimeString([], {
+      const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',
         hour: '2-digit',
         minute: '2-digit',
       });
@@ -303,7 +303,7 @@ export default function App() {
       const affected = students.filter((s) => s.classId === classId && s.status !== 'present');
       if (affected.length === 0) return;
 
-      const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
 
       setStudents((prev) =>
         prev.map((s) =>
@@ -363,7 +363,7 @@ export default function App() {
   // Automated threshold monitor: reacts whenever student attendance rates or threshold rule change
   useEffect(() => {
     if (activeHoliday) return;
-    const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
     const breachedStudents = students.filter((s) => s.termAttendanceRate < attendanceThreshold);
     const breachedIds = new Set(breachedStudents.map((s) => s.id));
 
@@ -565,7 +565,7 @@ export default function App() {
     if (activeHoliday) return;
     const target = alerts.find((a) => a.id === alertId);
     if (!target) return;
-    const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
     setAlerts((prev) =>
       prev.map((a) => (a.id === alertId ? {...a, status: 'notified'} : a)),
     );
@@ -587,7 +587,7 @@ export default function App() {
     if (activeHoliday) return;
     const pendingTargets = alerts.filter((a) => a.status === 'active');
     if (pendingTargets.length === 0) return;
-    const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
     const stamp = Date.now();
 
     setAlerts((prev) =>
@@ -622,7 +622,7 @@ export default function App() {
       if (activeHoliday) return;
       const targetClass = classes.find((c) => c.id === classId);
       if (!targetClass || targetClass.rollCallCompleted) return;
-      const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
       const cutoffLabel = formatTime12h(rollCallCutoffTime);
       const stamp = Date.now();
 
@@ -666,7 +666,7 @@ export default function App() {
     if (activeHoliday) return;
     const incompleteClasses = classes.filter((c) => !c.rollCallCompleted);
     if (incompleteClasses.length === 0) return;
-    const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
     const cutoffLabel = formatTime12h(rollCallCutoffTime);
     const stamp = Date.now();
 
@@ -737,7 +737,7 @@ export default function App() {
     (classId: string) => {
       const targetClass = classes.find((c) => c.id === classId);
       if (!targetClass || targetClass.rollCallCompleted) return;
-      const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
 
       setClasses((prev) =>
         prev.map((cls) =>
@@ -770,7 +770,7 @@ export default function App() {
       const targetStudent = students.find((s) => s.id === studentId);
       if (!targetStudent) return;
 
-      const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
       const stamp = Date.now();
 
       setStudents((prev) =>
@@ -822,7 +822,7 @@ export default function App() {
       const nextClassName = targetClass ? targetClass.className : targetStudent.className;
       const nextGrade = targetClass ? targetClass.grade : targetStudent.grade;
       const photoUpdated = updates.avatarUrl !== targetStudent.avatarUrl;
-      const nowTime = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      const nowTime = new Date().toLocaleTimeString('en-LK', {timeZone: 'Asia/Colombo',hour: '2-digit', minute: '2-digit'});
 
       setStudents((prev) =>
         prev.map((s) =>
