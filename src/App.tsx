@@ -54,6 +54,19 @@ import {
 import {triggerHaptic} from './utils/haptics';
 import {exportStudentAttendanceCsv} from './utils/csvExport';
 
+function usePersistentState<T>(key: string, initialValue: T | (() => T)) {
+  const [value, setValue] = useState<T>(() => {
+    const fallback = typeof initialValue === 'function' ? (initialValue as () => T)() : initialValue;
+    try { const stored = window.localStorage.getItem(key); return stored ? (JSON.parse(stored) as T) : fallback; }
+    catch { return fallback; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem(key, JSON.stringify(value)); }
+    catch (error) { console.warn(`Unable to persist ${key}; changes remain in memory.`, error); }
+  }, [key, value]);
+  return [value, setValue] as const;
+}
+
 function buildAlertFromStudent(student: StudentRecord, threshold: number, triggeredAt: string): ThresholdAlert {
   return {
     id: `alert-${student.id}`,
@@ -91,14 +104,14 @@ export default function App() {
   const [csvExported, setCsvExported] = useState(false);
 
   // Interactive attendance state seeded from realistic demo data
-  const [classes, setClasses] = useState<ClassAttendanceRecord[]>(INITIAL_CLASS_ATTENDANCE);
-  const [students, setStudents] = useState<StudentRecord[]>(INITIAL_STUDENTS);
-  const [studentNotes, setStudentNotes] = useState<StudentNoteEntry[]>(INITIAL_STUDENT_NOTES);
-  const [activityLog, setActivityLog] = useState<AttendanceActivityItem[]>(INITIAL_ACTIVITY_LOG);
-  const [events, setEvents] = useState<SchoolEventItem[]>(UPCOMING_EVENTS);
+  const [classes, setClasses] = usePersistentState<ClassAttendanceRecord[]>('smartroll-classes', INITIAL_CLASS_ATTENDANCE);
+  const [students, setStudents] = usePersistentState<StudentRecord[]>('smartroll-students', INITIAL_STUDENTS);
+  const [studentNotes, setStudentNotes] = usePersistentState<StudentNoteEntry[]>('smartroll-student-notes', INITIAL_STUDENT_NOTES);
+  const [activityLog, setActivityLog] = usePersistentState<AttendanceActivityItem[]>('smartroll-activity-log', INITIAL_ACTIVITY_LOG);
+  const [events, setEvents] = usePersistentState<SchoolEventItem[]>('smartroll-events', UPCOMING_EVENTS);
 
   // Automated <80% threshold notification state
-  const [attendanceThreshold, setAttendanceThreshold] = useState<number>(DEFAULT_ATTENDANCE_THRESHOLD);
+  const [attendanceThreshold, setAttendanceThreshold] = usePersistentState<number>('smartroll-attendance-threshold', DEFAULT_ATTENDANCE_THRESHOLD);
   const [alerts, setAlerts] = useState<ThresholdAlert[]>(() =>
     INITIAL_STUDENTS.filter((s) => s.termAttendanceRate < DEFAULT_ATTENDANCE_THRESHOLD).map((s) =>
       buildAlertFromStudent(s, DEFAULT_ATTENDANCE_THRESHOLD, '08:05 AM'),
@@ -116,12 +129,12 @@ export default function App() {
   );
 
   // Teacher Roll Call Attendance Reminder state
-  const [rollCallCutoffTime, setRollCallCutoffTime] = useState<string>(DEFAULT_ROLL_CALL_CUTOFF_TIME);
+  const [rollCallCutoffTime, setRollCallCutoffTime] = usePersistentState<string>('smartroll-rollcall-cutoff', DEFAULT_ROLL_CALL_CUTOFF_TIME);
   const [schoolClockTime, setSchoolClockTime] = useState<string>('09:35');
-  const [autoReminderEnabled, setAutoReminderEnabled] = useState<boolean>(true);
-  const [reminderDispatchMap, setReminderDispatchMap] = useState<
+  const [autoReminderEnabled, setAutoReminderEnabled] = usePersistentState<boolean>('smartroll-auto-reminders-enabled', true);
+  const [reminderDispatchMap, setReminderDispatchMap] = usePersistentState<
     Record<string, {lastRemindedAt: string; reminderCount: number}>
-  >(() => {
+  >('smartroll-reminder-dispatches', () => {
     const initialMap: Record<string, {lastRemindedAt: string; reminderCount: number}> = {};
     for (const cls of INITIAL_CLASS_ATTENDANCE) {
       if (!cls.rollCallCompleted) {
@@ -135,8 +148,8 @@ export default function App() {
   });
 
   // School Holidays Calendar & Alert/Reminder Suppression state
-  const [holidays, setHolidays] = useState<SchoolHolidayItem[]>(INITIAL_SCHOOL_HOLIDAYS);
-  const [holidaysEnabled, setHolidaysEnabled] = useState<boolean>(true);
+  const [holidays, setHolidays] = usePersistentState<SchoolHolidayItem[]>('smartroll-holidays', INITIAL_SCHOOL_HOLIDAYS);
+  const [holidaysEnabled, setHolidaysEnabled] = usePersistentState<boolean>('smartroll-holidays-enabled', true);
   const [activeSchoolDateIso, setActiveSchoolDateIso] = useState<string>('2026-12-04');
 
   const activeHoliday = useMemo<SchoolHolidayItem | null>(() => {
@@ -158,7 +171,7 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
-    window.localStorage.setItem('smartroll-theme', theme);
+    try { window.localStorage.setItem('smartroll-theme', theme); } catch { /* Storage may be blocked in embedded contexts. */ }
   }, [theme]);
 
   // Derived school-wide KPI totals synced with live roll-call edits
@@ -747,7 +760,7 @@ export default function App() {
 
   const handleAddStudentNote = useCallback(
     (studentId: string, noteText: string) => {
-      const trimmed = noteText.trim();
+      const trimmed = noteText.trim().slice(0, 1000);
       if (!trimmed) return;
       const targetStudent = students.find((s) => s.id === studentId);
       if (!targetStudent) return;
@@ -770,7 +783,7 @@ export default function App() {
           authorInitials: activePersona.initials,
           content: trimmed,
           timestamp: nowTime,
-          dateLabel: 'Today, Dec 4',
+          dateLabel: `Today, ${new Date().toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}`,
         },
       ]);
 
@@ -782,7 +795,7 @@ export default function App() {
           status: targetStudent.status,
           timestamp: nowTime,
           recordedBy: activePersona.name,
-          detail: `Note added: ${trimmed}`,
+          detail: `Note added: ${trimmed.slice(0, 180)}`,
         },
         ...prev,
       ]);
@@ -792,6 +805,10 @@ export default function App() {
 
   const handleUpdateStudentProfile = useCallback(
     (studentId: string, updates: StudentProfileUpdates) => {
+      if (!updates.name.trim() || !updates.guardianName.trim() || !updates.guardianContact.trim()) return;
+      if (updates.name.length > 100 || updates.guardianName.length > 100 || updates.guardianContact.length > 254 || (updates.note?.length ?? 0) > 200) return;
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(updates.guardianContact.trim())) return;
+      if (updates.avatarUrl && (!updates.avatarUrl.startsWith('data:image/') || updates.avatarUrl.length > 2_000_000)) return;
       const targetStudent = students.find((s) => s.id === studentId);
       if (!targetStudent) return;
 
