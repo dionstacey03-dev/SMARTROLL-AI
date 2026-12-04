@@ -87,7 +87,8 @@ function buildAlertFromStudent(student: StudentRecord, threshold: number, trigge
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof window === 'undefined') return 'light';
-    const saved = window.localStorage.getItem('smartroll-theme');
+    let saved: string | null = null;
+    try { saved = window.localStorage.getItem('smartroll-theme'); } catch { /* Storage may be unavailable. */ }
     if (saved === 'dark' || saved === 'light') return saved;
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
@@ -807,7 +808,7 @@ export default function App() {
     (studentId: string, updates: StudentProfileUpdates) => {
       if (!updates.name.trim() || !updates.guardianName.trim() || !updates.guardianContact.trim()) return;
       if (updates.name.length > 100 || updates.guardianName.length > 100 || updates.guardianContact.length > 254 || (updates.note?.length ?? 0) > 200) return;
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(updates.guardianContact.trim())) return;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updates.guardianContact.trim())) return;
       if (updates.avatarUrl && (!updates.avatarUrl.startsWith('data:image/') || updates.avatarUrl.length > 2_000_000)) return;
       const targetStudent = students.find((s) => s.id === studentId);
       if (!targetStudent) return;
