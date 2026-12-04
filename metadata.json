@@ -1,0 +1,6 @@
+{
+  "name": "SMARTROLL AI",
+  "description": "Smart school attendance management platform with tactile Claymorphism UI, real-time roll call workflows, and AI attendance insights.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
