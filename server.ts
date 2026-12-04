@@ -113,7 +113,7 @@ async function startServer() {
       summary.presentToday + summary.absentToday + summary.lateArrivals <= summary.totalStudents &&
       finite(summary.attendanceRate) && summary.attendanceRate >= 0 && summary.attendanceRate <= 100 &&
       finite(summary.weeklyTrendDelta) && Math.abs(summary.weeklyTrendDelta) <= 100);
-    if (!valid) {
+    if (!summary || !valid) {
       res.status(400).json({error: 'Invalid attendance summary payload.'});
       return;
     }
