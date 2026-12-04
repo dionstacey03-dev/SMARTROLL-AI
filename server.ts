@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, {type Request, type Response} from 'express';
+import {randomUUID} from 'node:crypto';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
@@ -8,6 +9,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+const MAX_TEXT_LENGTH = 200;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 20;
 const isProduction = process.env.NODE_ENV === 'production';
 
 interface ClassSummaryInput {
@@ -58,7 +62,26 @@ function getGeminiClient(): GoogleGenAI | null {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({limit: '1mb'}));
+  app.disable('x-powered-by');
+  app.use(express.json({limit: '64kb', strict: true}));
+  const requestCounts = new Map<string, {count: number; resetAt: number}>();
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Request-Id', randomUUID());
+    if (req.path === '/health') return next();
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const current = requestCounts.get(key);
+    if (!current || current.resetAt <= now) { requestCounts.set(key, {count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS}); return next(); }
+    current.count += 1;
+    if (current.count > RATE_LIMIT_MAX_REQUESTS) {
+      res.setHeader('Retry-After', String(Math.ceil((current.resetAt - now) / 1000)));
+      return res.status(429).json({error: 'Too many API requests. Please try again shortly.'});
+    }
+    next();
+  });
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
@@ -78,12 +101,30 @@ async function startServer() {
     }
 
     const body = (req.body ?? {}) as InsightsRequestBody;
-    const persona = typeof body.persona === 'string' && body.persona.trim() ? body.persona.trim() : 'Administrator';
+    const roles = new Set(['Administrator', 'Teacher', 'Parent', 'Student']);
+    const persona = typeof body.persona === 'string' && roles.has(body.persona.trim()) ? body.persona.trim() : 'Administrator';
     const summary = body.summary;
-    const classes = Array.isArray(body.classes) ? body.classes.slice(0, 12) : [];
-    const events = Array.isArray(body.events) ? body.events.slice(0, 6) : [];
-
-    if (!summary || typeof summary.totalStudents !== 'number') {
+    const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+    const valid = Boolean(summary &&
+      finite(summary.totalStudents) && summary.totalStudents >= 0 && summary.totalStudents <= 100_000 &&
+      finite(summary.presentToday) && summary.presentToday >= 0 && summary.presentToday <= summary.totalStudents &&
+      finite(summary.absentToday) && summary.absentToday >= 0 && summary.absentToday <= summary.totalStudents &&
+      finite(summary.lateArrivals) && summary.lateArrivals >= 0 && summary.lateArrivals <= summary.totalStudents &&
+      finite(summary.attendanceRate) && summary.attendanceRate >= 0 && summary.attendanceRate <= 100 &&
+      finite(summary.weeklyTrendDelta) && Math.abs(summary.weeklyTrendDelta) <= 100);
+    if (!valid) { res.status(400).json({error: 'Invalid attendance summary payload.'}); return; }
+    const clean = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, MAX_TEXT_LENGTH) : '';
+    const classes = Array.isArray(body.classes) ? body.classes.slice(0, 12).map((item) => ({
+      className: clean(item?.className), grade: clean(item?.grade), teacher: clean(item?.teacher),
+      total: finite(item?.total) ? Math.max(0, Math.min(100_000, item.total)) : 0,
+      present: finite(item?.present) ? Math.max(0, Math.min(100_000, item.present)) : 0,
+      absent: finite(item?.absent) ? Math.max(0, Math.min(100_000, item.absent)) : 0,
+      late: finite(item?.late) ? Math.max(0, Math.min(100_000, item.late)) : 0,
+      rate: finite(item?.rate) ? Math.max(0, Math.min(100, item.rate)) : 0,
+    })) : [];
+    const events = Array.isArray(body.events) ? body.events.slice(0, 6).map((item) => ({
+      title: clean(item?.title), dateLabel: clean(item?.dateLabel), category: clean(item?.category),
+    })) : [];
       res.status(400).json({error: 'Invalid attendance summary payload.'});
       return;
     }
@@ -143,16 +184,23 @@ async function startServer() {
         generatedAt: new Date().toISOString(),
         model: 'gemini-4-hydrogen',
         persona,
-        insights: parsed.slice(0, 4),
+        insights: parsed.filter((item) => item && typeof item === 'object' &&
+          ['id', 'category', 'severity', 'title', 'summary', 'recommendedAction'].every((key) => typeof item[key] === 'string') &&
+          ['positive', 'attention', 'alert'].includes(item.severity) &&
+          item.title.length <= 120 && item.summary.length <= 500 && item.recommendedAction.length <= 300
+        ).slice(0, 3),
       });
     } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : 'Unable to generate attendance insights at this time.';
-      console.error('Gemini insights generation error:', error);
-      res.status(502).json({error: message});
+      console.error('Gemini insights generation failed:', error);
+      res.status(502).json({error: 'Unable to generate AI insights right now. Please try again later.'});
     }
   });
 
+  app.use((err: unknown, _req: Request, res: Response, _next: (error?: unknown) => void) => {
+    if (res.headersSent) return;
+    const status = typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number' ? err.status : 400;
+    res.status(status).json({error: status === 413 ? 'Request body is too large.' : 'Invalid request.'});
+  });
   if (!isProduction) {
     const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
