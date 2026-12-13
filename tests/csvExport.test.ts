@@ -56,7 +56,7 @@ async function captureCsv(run: () => void): Promise<{csv: string; filename: stri
   try {
     run();
     assert.ok(capturedBlob, 'CSV export should create a Blob');
-    return {csv: await capturedBlob.text(), filename};
+    return {csv: new TextDecoder('utf-8', {ignoreBOM: true}).decode(await capturedBlob.arrayBuffer()), filename};
   } finally {
     URL.createObjectURL = originalCreate;
     URL.revokeObjectURL = originalRevoke;
